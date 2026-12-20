@@ -62,6 +62,14 @@ torchmetrics>=1.3.0          # CLIPScore, FID wrappers
 lpips>=0.1.4                 # perceptual similarity (optional)
 torch-fidelity>=0.3.0        # FID backend
 
+# Four-pipeline rerun: text metrics and statistics
+sacrebleu>=2.3.0             # BLEU-4 with a reproducible signature
+bert-score>=0.3.13           # BERTScore recall/precision/F1
+statsmodels>=0.14.0          # mixed-effects check and length-controlled perplexity (optional)
+# VQAScore (CLIP-FlanT5-XXL). Optional: fp_score falls back to BLIP-2 with
+# --vqa-backend blip2. Install separately, it pins its own torch/transformers:
+#   pip install t2v-metrics
+
 # Plotting (evaluation/plotting.py — RQ1-4 figures + trajectories)
 matplotlib>=3.7.0
 

@@ -59,6 +59,10 @@ pipelines:
   - raw
   - ar
   - llada
+  # - llada_poe  # 4th pipeline (LLaDA product of experts). Left off here so the
+  #               legacy T2I-CompBench chain (submit_hpc.sh) is unchanged; the
+  #               four-pipeline rerun (submit_fp.sh) turns it on per run with
+  #               --config "pipelines=['raw','ar','llada','llada_poe']".
 
 # ---------------------------------------------------------------------------
 # Seeds (five runs for variance estimation)
@@ -120,3 +124,25 @@ rewrite_cache_dir: outputs/rewrite_cache/
 # ---------------------------------------------------------------------------
 wandb_project: diff_ref
 wandb_offline: false    # set true on HPC without internet
+
+# ---------------------------------------------------------------------------
+# Four-pipeline rerun (experiments/fp_*.py, scripts/submit_fp.sh)
+# raw (control) -> Llama -> LLaDA -> LLaDA PoE, every comparison shows all four.
+# These are the defaults submit_fp.sh passes; the scripts also take them as flags.
+# ---------------------------------------------------------------------------
+fp:
+  root: outputs/sdxl/fp
+  main_cfg: 7.5
+  main_steps: 100                 # matches the RQ5 capstone, so its seed-42 images are reused
+  sweep_subset: sweep             # 100 compositional + 100 COCO, fixed by fp_build_prompts
+  sweep_cfgs: [1.0, 3.0, 5.0, 7.5, 10.0, 12.5, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0]
+  sweep_steps: 50
+  sweep_seeds: [42, 123]
+  rq6_steps: [10, 25, 50, 100]    # image axis, all four pipelines
+  rq6_cfgs: [2.0, 5.0, 7.5, 12.0]
+  rq6_llada_steps: [32, 64, 96, 128]     # LLaDA axis, LLaDA + LLaDA PoE only
+  rq6_llada_gen_length: [32, 64, 96, 128]
+  perplexity_model: Qwen/Qwen3-8B-Base   # ~16 GB GPU in bf16; used by no pipeline
+  bertscore_model: roberta-large
+  vqa_backend: t2v                # t2v (CLIP-FlanT5-XXL) | blip2
+  detector: google/owlv2-base-patch16-ensemble
