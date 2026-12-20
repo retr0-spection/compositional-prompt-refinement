@@ -148,6 +148,40 @@ def build_pipelines(cfg: dict, dry_run: bool = False) -> list:
         elif "llada" in requested and dry_run:
             logger.info("Skipping LLaDA pipeline in dry-run mode.")
 
+        # Fourth pipeline: LLaDA product of experts. Reads the PoE cache
+        # (outputs/rewrite_cache/llada_poe.json, seeded from the RQ5 text stage
+        # by experiments/fp_text.py); only a cache miss needs LLaDA + Ollama.
+        if "llada_poe" in requested and not dry_run:
+            from pipeline.llada_poe import LLaDAPoEPipeline
+            from evaluation.embedding_analysis import SemanticExtractor
+            cache_dir = cfg.get("rewrite_cache_dir")
+            llada_cfg_raw = cfg.get("llada", {})
+            poe_rewriter = LLaDARewriter(LLaDARewriterConfig(
+                model_id=cfg.get("llada_model", "GSAI-ML/LLaDA-8B-Instruct"),
+                device="cuda" if torch.cuda.is_available() else "cpu",
+                gen_length=llada_cfg_raw.get("gen_length", 128),
+                steps=llada_cfg_raw.get("steps", 128),
+                block_length=llada_cfg_raw.get("block_length", 32),
+                temperature=llada_cfg_raw.get("temperature", 0.0),
+                cfg_scale=llada_cfg_raw.get("cfg_scale", 0.0),
+                cache_path=None,
+            ))
+
+            def _extractor_factory(_cfg=cfg):
+                return SemanticExtractor(
+                    use_llm=True,
+                    model=_cfg.get("ollama_model", "llama3.1"),
+                    base_url=_cfg.get("ollama_base_url", "http://localhost:11434"),
+                )
+
+            pipelines.append(LLaDAPoEPipeline(
+                encoder=enc, rewriter=poe_rewriter,
+                cache_path=str(Path(cache_dir) / "llada_poe.json") if cache_dir else None,
+                extractor_factory=_extractor_factory,
+            ))
+        elif "llada_poe" in requested and dry_run:
+            logger.info("Skipping LLaDA PoE pipeline in dry-run mode.")
+
     logger.info("Built %d pipelines: %s", len(pipelines), [p.name for p in pipelines])
     return pipelines
 

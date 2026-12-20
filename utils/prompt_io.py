@@ -19,6 +19,7 @@ import yaml
 logger = logging.getLogger(__name__)
 
 _DEFAULT_PROMPTS_PATH = Path(__file__).parent.parent / "config" / "prompts.yaml"
+_FP_PROMPTS_PATH = Path(__file__).parent.parent / "config" / "prompts_fp.yaml"
 
 
 def load_prompts(
@@ -44,6 +45,14 @@ def load_prompts(
     yaml_path = path or _DEFAULT_PROMPTS_PATH
     with open(yaml_path, "r") as f:
         data = yaml.safe_load(f)
+
+    # Four-pipeline rerun sets (fp_all, fp_coco, ...) live in a generated
+    # sibling file so the hand-curated prompts.yaml stays untouched.
+    if set_name not in data and path is None and _FP_PROMPTS_PATH.exists():
+        with open(_FP_PROMPTS_PATH, "r") as f:
+            fp_data = yaml.safe_load(f) or {}
+        if set_name in fp_data:
+            yaml_path, data = _FP_PROMPTS_PATH, fp_data
 
     if set_name not in data:
         available = list(data.keys())

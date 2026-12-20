@@ -32,6 +32,31 @@ launched, where its output lands, and which figure it feeds.
 | cfg_stability | diag | CFG-stability across denoising STEPS (per-step smoothness, `--set` driven) | `experiments/cfg_stability.py` | `_slurm_diagnostics.sh` | `outputs/<bb>/diagnostics` | (trajectory smoothness) | available |
 | run_experiment | infra | Main driver: dispatches RQ1-RQ6 by `--set` / `--backbone` | `experiments/run_experiment.py` | `_slurm_task.sh` | `outputs/<bb>/<set>` | - | infra |
 
+## Four-pipeline rerun (raw, Llama, LLaDA, LLaDA PoE)
+
+Every row below compares all four pipelines with raw as the control, on the
+600-prompt set (100 compositional + 500 COCO) or its 200-prompt sweep subset.
+Launched wave by wave with `scripts/submit_fp.sh` through the generic wrapper
+`scripts/_slurm_fp.sh`; outputs under `outputs/sdxl/fp/`. Full runbook:
+`docs/FOUR_PIPELINE_RERUN.md`.
+
+| Experiment | What it answers | Script | Wave | Output | Figure(s) | Status |
+|---|---|---|---|---|---|---|
+| fp_build_prompts | 600-prompt manifest (COCO val2017 + RQ5 set) | `experiments/fp_build_prompts.py` | 0 | `fp/prompts.jsonl` | - | new |
+| fp_text | conditioning text for all four (reuses caches) | `experiments/fp_text.py` | 1, 5b | `fp/texts*.jsonl` | - | new |
+| fp_text_metrics | BLEU, Qwen3 perplexity + entropy, BERTScore, tokens, coverage | `experiments/fp_text_metrics.py` | 2 | `fp/text_metrics.jsonl` | fp_text_metrics_* | new |
+| fp_generate | images over seeds / CFG / steps (main run and sweeps) | `experiments/fp_generate.py` | 3, 5a, 5b | `fp/images*/` | - | new |
+| fp_score | VQAScore, CLIP, gated binding, relation, spatial, perceptual | `experiments/fp_score.py` | 4, 5c | `fp/scores/` | fp_image_metrics_*, fp_cfg_sweep_*, fp_steps_cfg_*, fp_below_eye_* | new |
+| fp_fid | FID per pipeline x CFG vs COCO (general and matched) | `experiments/fp_fid.py` | 5c | `fp/fid/` | fp_fid_vs_cfg_* | new |
+| fp_trajectory | CLIP trajectory through denoising, all four | `experiments/fp_trajectory.py` | 5a | `fp/trajectory/` | - | new |
+| fp_stats | Friedman, Wilcoxon + Holm, bootstrap CIs, mixed model | `experiments/fp_stats.py` | 6 | `fp/stats/` | - | new |
+| fp_plots / fp_grid | all four-pipeline figures; rule-picked image grids | `evaluation/fp_plots.py`, `evaluation/fp_grid.py` | 6 | `fp/plots/`, `fp/figures/` | all fp_* | new |
+
+`fp_generate` + `fp_score` + `fp_fid` replace `generate_for_fid`, `compute_fid`
+and `rq5_cfg_robustness` for the rerun (those three had no Llama condition), and
+`fp_trajectory` replaces `rq5_clip_trajectory`. The old scripts stay for the
+earlier results.
+
 ## The three CFG experiments -- do not confuse them
 
 They sound alike but measure different things:
