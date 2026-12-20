@@ -142,18 +142,53 @@ def img_path(root: str | Path, pipeline: str, pid: str, cfg: float, steps: int, 
 # Sharding
 # ---------------------------------------------------------------------------
 
+def rank_world() -> tuple[int, int]:
+    """This process's (rank, world) for sharding.
+
+    srun with several tasks -> SLURM_PROCID / SLURM_NTASKS.
+    A job array (one task per array element) -> array index / array size.
+    Note SLURM sets SLURM_PROCID=0 inside every array element's batch step,
+    so the array variables must win whenever there is only one task.
+    """
+    ntasks = int(os.environ.get("SLURM_NTASKS", "1"))
+    if ntasks > 1:
+        return int(os.environ.get("SLURM_PROCID", "0")), ntasks
+    if "SLURM_ARRAY_TASK_ID" in os.environ:
+        tid = int(os.environ["SLURM_ARRAY_TASK_ID"])
+        lo = int(os.environ.get("SLURM_ARRAY_TASK_MIN", "0"))
+        count = os.environ.get("SLURM_ARRAY_TASK_COUNT")
+        if count is None:
+            count = int(os.environ.get("SLURM_ARRAY_TASK_MAX", str(tid))) - lo + 1
+        return tid - lo, int(count)
+    return 0, 1
+
+
 def shard(items: list, rank: Optional[int] = None, world: Optional[int] = None) -> list:
-    """Deterministic round-robin shard. Defaults to SLURM_PROCID/SLURM_NTASKS,
-    falling back to SLURM_ARRAY_TASK_ID/SLURM_ARRAY_TASK_COUNT, then (0, 1)."""
-    if rank is None:
-        rank = int(os.environ.get("SLURM_PROCID",
-                                  os.environ.get("SLURM_ARRAY_TASK_ID", "0")))
-    if world is None:
-        world = int(os.environ.get("SLURM_NTASKS",
-                                   os.environ.get("SLURM_ARRAY_TASK_COUNT", "1")))
+    """Deterministic round-robin shard; defaults to ``rank_world()``."""
+    if rank is None or world is None:
+        r, w = rank_world()
+        rank = r if rank is None else rank
+        world = w if world is None else world
     if world < 1 or not (0 <= rank < world):
         raise ValueError(f"Bad shard rank/world: {rank}/{world}")
     return [x for k, x in enumerate(items) if k % world == rank]
+
+
+def metric_path(root: str | Path, stem: str) -> Path:
+    """Where this process appends rows for ``stem``: a per-shard file when the
+    job is sharded, so parallel writers never share a file on the shared FS."""
+    rank, world = rank_world()
+    name = f"{stem}.jsonl" if world == 1 else f"{stem}.shard{rank}.jsonl"
+    return Path(root) / "scores" / name
+
+
+def read_metric(root: str | Path, stem: str) -> list[dict]:
+    """All rows for ``stem``: the main file plus every shard file."""
+    d = Path(root) / "scores"
+    rows = read_jsonl(d / f"{stem}.jsonl")
+    for f in sorted(d.glob(f"{stem}.shard*.jsonl")):
+        rows.extend(read_jsonl(f))
+    return rows
 
 
 def iter_units(pids: list[str], pipelines: Iterable[str], cfgs: Iterable[float],

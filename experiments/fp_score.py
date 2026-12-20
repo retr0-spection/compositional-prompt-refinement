@@ -54,7 +54,7 @@ def main(argv: Optional[list[str]] = None) -> None:
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-    from utils.fp_data import load_manifest, read_jsonl, append_jsonl, shard, iter_units
+    from utils.fp_data import load_manifest, read_metric, metric_path, append_jsonl, shard, iter_units
     from utils.pipelines import PIPELINES, BASELINE
 
     cfg = yaml.safe_load(open(args.config))
@@ -69,8 +69,9 @@ def main(argv: Optional[list[str]] = None) -> None:
     prompt_of = {r["pid"]: r["prompt"] for r in manifest}
 
     suffix = "" if args.images == "images" else f"_{args.images}"
-    out = root / "scores" / f"{args.metric}{suffix}.jsonl"
-    done = {_key(r) for r in read_jsonl(out)}
+    stem = f"{args.metric}{suffix}"
+    out = metric_path(root, stem)
+    done = {_key(r) for r in read_metric(root, stem)}
 
     def path_of(pid, p, c, s, seed):
         return img_root / p / f"cfg{c:g}_steps{s}" / f"{pid}_cfg{c:g}_seed{seed}.png"
@@ -134,8 +135,10 @@ def main(argv: Optional[list[str]] = None) -> None:
         emb = PerceptualEmbedder()
         groups = sorted({(u[0], u[2], u[3]) for u in units})
         my_groups = shard(groups)
-        div_out = root / "scores" / f"perceptual_diversity{suffix}.jsonl"
-        div_done = {(r["pid"], r["pipeline"], float(r["cfg"]), int(r["steps"])) for r in read_jsonl(div_out)}
+        div_stem = f"perceptual_diversity{suffix}"
+        div_out = metric_path(root, div_stem)
+        div_done = {(r["pid"], r["pipeline"], float(r["cfg"]), int(r["steps"]))
+                    for r in read_metric(root, div_stem)}
         for pid, c, s in my_groups:
             vecs: dict[tuple[str, int], torch.Tensor] = {}
             for seed in seeds:

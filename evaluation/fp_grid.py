@@ -71,12 +71,12 @@ def main(argv: Optional[list[str]] = None) -> None:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from PIL import Image
-    from utils.fp_data import load_manifest, read_jsonl
+    from utils.fp_data import load_manifest, read_metric
     from utils.pipelines import PIPELINES, LABELS, COLOURS
 
     root = Path(args.root)
     manifest = {r["pid"]: r for r in load_manifest(root, args.subset)}
-    rows = [r for r in read_jsonl(root / "scores" / f"{args.rank_metric}.jsonl")
+    rows = [r for r in read_metric(root, args.rank_metric)
             if float(r["cfg"]) == args.cfg and int(r["steps"]) == args.steps and r["pid"] in manifest]
 
     acc: dict = defaultdict(list)

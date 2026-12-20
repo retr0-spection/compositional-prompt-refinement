@@ -134,8 +134,8 @@ def main(argv: Optional[list[str]] = None) -> None:
         merge(root, cache_paths, out_name)
         return
 
-    world = int(os.environ.get("SLURM_NTASKS", os.environ.get("SLURM_ARRAY_TASK_COUNT", "1")))
-    rank = int(os.environ.get("SLURM_PROCID", os.environ.get("SLURM_ARRAY_TASK_ID", "0")))
+    from utils.fp_data import rank_world
+    rank, world = rank_world()
     sharded = world > 1
 
     manifest = load_manifest(root, args.subset)

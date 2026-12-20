@@ -287,18 +287,18 @@ def main(argv: Optional[list[str]] = None) -> None:
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-    from utils.fp_data import load_manifest, read_jsonl
+    from utils.fp_data import load_manifest, read_jsonl, read_metric
     root = Path(args.root)
     subsets_of = {r["pid"]: set(r.get("subsets", [])) for r in load_manifest(root)}
     cell = f"cfg{args.cfg:g}_steps{args.steps}"
 
     img_rows: dict[str, list[dict]] = {}
     for stem in IMAGE_METRICS:
-        rows = [r for r in read_jsonl(root / "scores" / f"{stem}.jsonl")
+        rows = [r for r in read_metric(root, stem)
                 if float(r["cfg"]) == args.cfg and int(r["steps"]) == args.steps]
         if rows:
             img_rows[stem] = rows
-    div_rows = [r for r in read_jsonl(root / "scores" / "perceptual_diversity.jsonl")
+    div_rows = [r for r in read_metric(root, "perceptual_diversity")
                 if float(r["cfg"]) == args.cfg and int(r["steps"]) == args.steps]
     text_rows = read_jsonl(root / "text_metrics.jsonl")
 

@@ -242,3 +242,36 @@ def test_merge_json_caches(tmp_path):
     assert _merge_json_caches(base) == 2
     assert json.loads(base.read_text()) == {"a": "1", "b": "2", "c": "3"}
     assert not list(tmp_path.glob("llada.shard*"))
+
+
+# ---------------------------------------------------------------- SLURM sharding
+
+def test_rank_world_prefers_array_over_procid(monkeypatch):
+    for k in ("SLURM_NTASKS", "SLURM_PROCID", "SLURM_ARRAY_TASK_ID", "SLURM_ARRAY_TASK_MIN",
+              "SLURM_ARRAY_TASK_MAX", "SLURM_ARRAY_TASK_COUNT"):
+        monkeypatch.delenv(k, raising=False)
+    assert fp_data.rank_world() == (0, 1)
+    # inside an array element SLURM sets PROCID=0 and NTASKS=1
+    monkeypatch.setenv("SLURM_PROCID", "0")
+    monkeypatch.setenv("SLURM_NTASKS", "1")
+    monkeypatch.setenv("SLURM_ARRAY_TASK_ID", "2")
+    monkeypatch.setenv("SLURM_ARRAY_TASK_MIN", "0")
+    monkeypatch.setenv("SLURM_ARRAY_TASK_MAX", "3")
+    assert fp_data.rank_world() == (2, 4)
+    # srun with several tasks wins
+    monkeypatch.setenv("SLURM_NTASKS", "2")
+    monkeypatch.setenv("SLURM_PROCID", "1")
+    assert fp_data.rank_world() == (1, 2)
+
+
+def test_metric_files_split_by_shard(tmp_path, monkeypatch):
+    for k in ("SLURM_NTASKS", "SLURM_PROCID", "SLURM_ARRAY_TASK_COUNT"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("SLURM_ARRAY_TASK_MIN", "0")
+    monkeypatch.setenv("SLURM_ARRAY_TASK_MAX", "1")
+    for tid in ("0", "1"):
+        monkeypatch.setenv("SLURM_ARRAY_TASK_ID", tid)
+        fp_data.append_jsonl(fp_data.metric_path(tmp_path, "clip"), {"pid": tid})
+    monkeypatch.delenv("SLURM_ARRAY_TASK_ID")
+    fp_data.append_jsonl(fp_data.metric_path(tmp_path, "clip"), {"pid": "main"})
+    assert sorted(r["pid"] for r in fp_data.read_metric(tmp_path, "clip")) == ["0", "1", "main"]

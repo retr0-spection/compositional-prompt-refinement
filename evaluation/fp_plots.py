@@ -280,7 +280,7 @@ def main(argv: Optional[list[str]] = None) -> None:
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-    from utils.fp_data import load_manifest, read_jsonl
+    from utils.fp_data import load_manifest, read_jsonl, read_metric
     root = Path(args.root)
     out_dir = root / "plots"
     subsets_of = {r["pid"]: set(r.get("subsets", [])) for r in load_manifest(root)}
@@ -288,9 +288,9 @@ def main(argv: Optional[list[str]] = None) -> None:
     stats_path = root / "stats" / f"stats_{cell}.json"
     stats = json.loads(stats_path.read_text()) if stats_path.exists() else None
     text_rows = read_jsonl(root / "text_metrics.jsonl")
-    score = {m: read_jsonl(root / "scores" / f"{m}.jsonl") for m in ("vqascore", "clip")}
-    perc = read_jsonl(root / "scores" / "perceptual.jsonl")
-    div = read_jsonl(root / "scores" / "perceptual_diversity.jsonl")
+    score = {m: read_metric(root, m) for m in ("vqascore", "clip")}
+    perc = read_metric(root, "perceptual")
+    div = read_metric(root, "perceptual_diversity")
 
     for subset in ("all", "compositional", "coco"):
         if stats:
